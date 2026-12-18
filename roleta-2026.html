@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Year in Review Wheel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{
+  --bg:#f4e6e3; --card:#fffafa; --ink:#3b2a2d; --muted:#7d6a6d; --accent:#5f6f4f; --accent-ink:#fff; --rose:#c58a94; --line:#e3cdc9;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){--bg:#241a1c; --card:#32252a; --ink:#f5e8e6; --muted:#b9a4a7; --accent:#9db388; --accent-ink:#1d2417; --rose:#d9a0aa; --line:#4a373c;}
+}
+:root[data-theme="dark"]{--bg:#241a1c; --card:#32252a; --ink:#f5e8e6; --muted:#b9a4a7; --accent:#9db388; --accent-ink:#1d2417; --rose:#d9a0aa; --line:#4a373c;}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:26px 18px 40px;display:flex;flex-direction:column;align-items:center}
+h1{font-family:Georgia,"Times New Roman",serif;font-weight:400;font-size:1.5rem;margin:0 0 4px;text-align:center}
+.sub{margin:0 0 20px;color:var(--muted);font-size:.95rem;text-align:center}
+.wheelbox{position:relative;width:min(92vw,520px);aspect-ratio:1}
+canvas{width:100%;height:100%;display:block}
+.pointer{position:absolute;left:50%;top:-6px;width:0;height:0;transform:translateX(-50%);border-left:16px solid transparent;border-right:16px solid transparent;border-top:30px solid var(--ink);filter:drop-shadow(0 2px 2px rgba(0,0,0,.25));z-index:2}
+.hub{position:absolute;left:50%;top:50%;width:21%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;border:4px solid var(--card);background:var(--accent);color:var(--accent-ink);font:inherit;font-weight:700;font-size:clamp(.9rem,3.2vw,1.2rem);letter-spacing:.06em;cursor:pointer;z-index:2}
+.hub:disabled{opacity:.6;cursor:default}
+button:focus-visible{outline:3px solid var(--rose);outline-offset:3px}
+.result{background:var(--card);border:1px solid var(--line);border-left:8px solid var(--rose);border-radius:18px;padding:24px 28px;margin-top:26px;width:min(92vw,720px);min-height:150px;display:flex;flex-direction:column;justify-content:center}
+.result .n{color:var(--muted);font-size:.95rem;margin-bottom:10px;min-height:1.2em}
+.result p{font-family:Georgia,"Times New Roman",serif;font-size:clamp(1.35rem,4vw,2rem);line-height:1.3;margin:0}
+.result p.empty{color:var(--muted)}
+.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:center;margin-top:16px;color:var(--muted);font-size:.92rem}
+.pill{font:inherit;cursor:pointer;color:var(--ink);border-radius:999px;border:1px solid var(--line);background:transparent;padding:9px 18px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+  <h1>Year in review wheel</h1>
+  <p class="sub">Spin the wheel and answer the question.</p>
+
+  <div class="wheelbox">
+    <div class="pointer" aria-hidden="true"></div>
+    <canvas id="cv" width="1040" height="1040" role="img" aria-label="Wheel with 30 numbered sections"></canvas>
+    <button class="hub" id="spin">SPIN</button>
+  </div>
+
+  <section class="result" aria-live="polite">
+    <div class="n" id="n"></div>
+    <p class="empty" id="txt">Press SPIN to get your question.</p>
+  </section>
+
+  <div class="row">
+    <span id="left"></span>
+    <button class="pill" id="reset">Start over</button>
+  </div>
+
+<script>
+const Q=[
+"What was the most unexpected thing that happened to you this year?",
+"What was your biggest plot twist of 2026?",
+"What is one moment you wish you could experience again?",
+"What was the most spontaneous thing you did this year?",
+"What is something you thought you would never do but actually did?",
+"What was your most questionable decision of the year?",
+"What made you laugh harder than anything else this year?",
+"What was the biggest disappointment you experienced?",
+"What is something you are genuinely proud of?",
+"Who had the biggest impact on your life this year?",
+"What was the best advice someone gave you?",
+"What did you worry about that turned out to be completely unnecessary?",
+"What was the most difficult situation you had to deal with?",
+"What is something you wish you had done differently?",
+"What new interest, hobby, or obsession did you develop?",
+"What was your favorite day of the year, and why?",
+"What is something you learned about yourself this year?",
+"What was the biggest risk you took?",
+"What is one friendship that became stronger this year?",
+"What was the most embarrassing thing that happened to you?",
+"What is something you used to care about but don’t care about anymore?",
+"What was your biggest achievement outside school?",
+"What is one thing you spent too much money on this year?",
+"What experience changed the way you see someone?",
+"If you could delete one memory from 2026, which one would it be?",
+"What was the biggest lesson you learned the hard way?",
+"What is something you wish people knew about your year?",
+"If your year were a movie, what would its title be?",
+"If you could describe your 2026 using only three words, what would they be?",
+"If you could go back to January 1st, 2026, what would you tell yourself?"
+];
+const $=id=>document.getElementById(id), N=Q.length, A=2*Math.PI/N, TAU=2*Math.PI;
+const cv=$('cv'), ctx=cv.getContext('2d'), S=cv.width, R=S/2-8;
+let rot=0, used=new Set(), busy=false;
+
+function draw(){
+  ctx.clearRect(0,0,S,S);
+  for(let i=0;i<N;i++){
+    const a0=rot+i*A, a1=a0+A, done=used.has(i);
+    ctx.beginPath();ctx.moveTo(S/2,S/2);ctx.arc(S/2,S/2,R,a0,a1);ctx.closePath();
+    ctx.fillStyle=done?'#b9aaa8':(i%2?'#6f8060':'#c58a94');
+    ctx.globalAlpha=done?.55:1;ctx.fill();ctx.globalAlpha=1;
+    ctx.lineWidth=3;ctx.strokeStyle='#fffafa';ctx.stroke();
+    ctx.save();ctx.translate(S/2,S/2);ctx.rotate(a0+A/2);
+    ctx.textAlign='right';ctx.textBaseline='middle';
+    ctx.font='bold 40px Georgia,serif';
+    ctx.fillStyle=done?'#6d5e60':(i%2?'#ffffff':'#2a1a1d');
+    ctx.fillText(i+1,R-34,0);ctx.restore();
+  }
+  ctx.beginPath();ctx.arc(S/2,S/2,R,0,TAU);ctx.lineWidth=8;ctx.strokeStyle='#fffafa';ctx.stroke();
+}
+function update(){
+  const left=N-used.size;
+  $('left').textContent=left+" of "+N+" questions left";
+  $('spin').disabled=busy||left===0;
+}
+function spin(){
+  if(busy||used.size===N)return;
+  const free=[...Array(N).keys()].filter(i=>!used.has(i));
+  const pick=free[Math.floor(Math.random()*free.length)];
+  const target=-Math.PI/2-(pick+.5+(Math.random()-.5)*.6)*A;
+  const delta=(((target-rot)%TAU)+TAU)%TAU+TAU*(5+Math.floor(Math.random()*3));
+  const start=rot, dur=matchMedia('(prefers-reduced-motion: reduce)').matches?500:5000, t0=performance.now();
+  busy=true;update();$('n').textContent="Spinning…";
+  (function step(now){
+    const p=Math.min(1,(now-t0)/dur), e=1-Math.pow(1-p,3.4);
+    rot=start+delta*e;draw();
+    if(p<1)requestAnimationFrame(step);
+    else{
+      used.add(pick);busy=false;
+      $('n').textContent="Question "+(pick+1);
+      const t=$('txt');t.textContent=Q[pick];t.className="";
+      draw();update();
+    }
+  })(t0);
+}
+function reset(){
+  if(busy)return;
+  used=new Set();$('n').textContent="";
+  const t=$('txt');t.textContent="Press SPIN to get your question.";t.className="empty";
+  draw();update();
+}
+$('spin').onclick=spin;$('reset').onclick=reset;draw();update();
+</script>
+</body>
+</html>
